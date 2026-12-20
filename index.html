@@ -413,8 +413,8 @@
 
           <div class="flex flex-col sm:flex-row sm:items-center gap-3 text-xs text-slate-700 bg-amber-50/70 border border-amber-200/70 rounded-xl p-3">
             <label class="inline-flex items-center gap-2 cursor-pointer font-medium">
-              <input id="replace-existing" type="checkbox" checked class="rounded text-rose-600 focus:ring-rose-500" />
-              <span>Replace existing deck (keeps custom words you added manually)</span>
+              <input id="replace-existing" type="checkbox" class="rounded text-rose-600 focus:ring-rose-500" />
+              <span>Replace existing deck (unchecked = Merge &amp; keep existing words + SRS progress)</span>
             </label>
           </div>
 
@@ -1343,17 +1343,51 @@
       const replaceExisting = document.getElementById('replace-existing').checked;
 
       if (replaceExisting) {
+        // Mode Replace: ganti semua kecuali kata manual (isCustom)
         const customWords = appState.cards.filter(c => c.isCustom);
         appState.cards = [...stagedImportCards, ...customWords];
+        showToast(`Replaced deck with ${stagedImportCards.length.toLocaleString()} words!`, 'emerald');
       } else {
-        appState.cards = [...appState.cards, ...stagedImportCards];
+        // Mode Merge (Upsert): simpan data lama + progres SRS, cegah duplikat
+        const cardMap = new Map();
+        appState.cards.forEach(c => {
+          const key = `${(c.level || '').trim().toUpperCase()}|${(c.hanzi || '').trim()}`;
+          cardMap.set(key, c);
+        });
+
+        let added = 0;
+        let updated = 0;
+
+        stagedImportCards.forEach(newCard => {
+          const level = (newCard.level || 'A1').trim().toUpperCase();
+          const hanzi = (newCard.hanzi || '').trim();
+          if (!hanzi) return;
+          const key = `${level}|${hanzi}`;
+
+          if (cardMap.has(key)) {
+            const oldCard = cardMap.get(key);
+            // Pertahankan id & progres SRS lama, lengkapi field yang masih kosong
+            cardMap.set(key, {
+              ...oldCard,
+              pinyin: oldCard.pinyin || newCard.pinyin || '',
+              zhuyin: oldCard.zhuyin || newCard.zhuyin || '',
+              english: oldCard.english || newCard.english || ''
+            });
+            updated++;
+          } else {
+            cardMap.set(key, { ...newCard, level, hanzi });
+            added++;
+          }
+        });
+
+        appState.cards = Array.from(cardMap.values());
+        showToast(`Merged! +${added.toLocaleString()} new words, ${updated.toLocaleString()} updated.`, 'emerald');
       }
 
       appState.isSampleData = false;
       saveState();
       closeModal('import-modal');
       refreshAllViews();
-      showToast(`Imported ${stagedImportCards.length.toLocaleString()} words into your library!`, 'emerald');
     }
 
     /* =========================================================================
@@ -1594,4 +1628,4 @@
     window.onload = initApp;
   </script>
 </body>
-</html>```
+</html>
