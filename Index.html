@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RAFIEL FLASHCARD</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- SheetJS (xlsx) for client-side .csv / .xlsm / .xlsx / .xls parsing and exporting -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <!-- Google Fonts: Inter & Noto Sans TC for crisp Traditional Chinese typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            tc: ['"Noto Sans TC"', '"PingFang TC"', '"Microsoft JhengHei"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#fff1f2',
+              100: '#ffe4e6',
+              500: '#f43f5e',
+              600: '#e11d48',
+              700: '#be123c',
+            },
+            paper: '#f8fafc',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom styling for tactile 3D card flip and smooth mobile touch behavior */
+    body {
+      background-color: #f4f5f7;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    .perspective-1000 {
+      perspective: 1200px;
+    }
+
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+
+    .card-inner.is-flipped {
+      transform: rotateY(180deg);
+    }
+
+    .card-face {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
+      border-radius: 1.5rem;
+    }
+
+    .card-back {
+      transform: rotateY(180deg);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .btn-tactile:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white font-tc font-bold text-lg flex items-center justify-center shadow-sm">
+          詞
+        </div>
+        <div>
+          <h1 class="font-bold text-slate-900 text-base sm:text-lg leading-tight tracking-tight">RAFIEL FLASHCARD</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">TOCFL / TBCL Flashcards • 繁體中文</p>
+        </div>
+      </div>
+
+      <!-- Primary Action Buttons -->
+      <div class="flex items-center gap-2">
+        <button onclick="openModal('add-vocab-modal')" class="btn-tactile inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+          <span>Add Vocab</span>
+        </button>
+
+        <button onclick="openModal('import-modal')" class="btn-tactile inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+          <span class="hidden xs:inline">Import CSV / Excel</span>
+          <span class="xs:hidden">Import</span>
+        </button>
+
+        <button onclick="openModal('backup-modal')" title="Export & Backup" class="btn-tactile p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9.75v6.75m0 0l-3-3m3 3l3-3m-8.25 6a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Level Selector Pills (Horizontal Scrollable for Mobile/iPad) -->
+    <div class="border-t border-slate-100 bg-slate-50/80">
+      <div id="level-tabs" class="max-w-5xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <!-- Dynamically populated level tabs -->
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-4 sm:py-6 flex flex-col gap-4">
+
+    <!-- Per-Level SRS Dashboard & Mode Switcher -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <!-- Level Stats -->
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 id="current-level-title" class="text-lg font-bold text-slate-900">All Levels</h2>
+            <span id="sample-badge" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Sample Data</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs sm:text-sm text-slate-600">
+            <span>Total: <strong id="stat-total" class="text-slate-900">0</strong></span>
+            <span>Due Now: <strong id="stat-due" class="text-rose-600">0</strong></span>
+            <span>Learning: <strong id="stat-learning" class="text-amber-600">0</strong></span>
+            <span>Mastered: <strong id="stat-mastered" class="text-emerald-600">0</strong></span>
+          </div>
+        </div>
+
+        <!-- Study Mode Segmented Control -->
+        <div class="grid grid-cols-3 bg-slate-100 p-1 rounded-xl text-xs font-semibold shrink-0">
+          <button id="mode-srs" onclick="setStudyMode('srs')" class="px-3 py-2 rounded-lg bg-white text-slate-900 shadow-sm transition">
+            SRS Due
+          </button>
+          <button id="mode-practice" onclick="setStudyMode('practice')" class="px-3 py-2 rounded-lg text-slate-600 hover:text-slate-900 transition">
+            Shuffle All
+          </button>
+          <button id="mode-list" onclick="setStudyMode('list')" class="px-3 py-2 rounded-lg text-slate-600 hover:text-slate-900 transition">
+            Word List
+          </button>
+        </div>
+      </div>
+
+      <!-- Mastery Progress Bar -->
+      <div class="mt-3">
+        <div class="flex justify-between text-[11px] text-slate-500 mb-1">
+          <span>Level Mastery Progress</span>
+          <span id="stat-mastery-pct">0%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div id="mastery-bar" class="h-full bg-gradient-to-r from-rose-500 to-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Display Toggles Bar (Pinyin, Zhuyin, English, Front Hint) -->
+    <section id="study-controls-bar" class="bg-white rounded-2xl border border-slate-200/80 px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
+      <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Card Display:</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="toggle-pinyin" onclick="toggleDisplayOption('showPinyin')" class="btn-tactile px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full"></span> Pinyin
+        </button>
+        <button id="toggle-zhuyin" onclick="toggleDisplayOption('showZhuyin')" class="btn-tactile px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full"></span> Zhuyin ㄅㄆㄇ
+        </button>
+        <button id="toggle-english" onclick="toggleDisplayOption('showEnglish')" class="btn-tactile px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full"></span> English
+        </button>
+        <button id="toggle-front-hint" onclick="toggleDisplayOption('hintOnFront')" class="btn-tactile px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5" title="Show phonetic hints on the front side too">
+          <span class="w-2 h-2 rounded-full"></span> Front Phonetics
+        </button>
+      </div>
+    </section>
+
+    <!-- FLASHCARD STUDY STAGE -->
+    <section id="flashcard-stage" class="flex-1 flex flex-col items-center justify-center py-1">
+      
+      <!-- Card Counter & Audio Shortcut -->
+      <div id="card-meta-bar" class="w-full max-w-xl flex items-center justify-between text-xs text-slate-500 mb-2 px-1">
+        <span id="queue-counter">Card 1 of 10</span>
+        <span class="hidden sm:inline">Shortcuts: <kbd class="px-1.5 py-0.5 bg-white border rounded text-[10px]">Space</kbd> Flip • <kbd class="px-1.5 py-0.5 bg-white border rounded text-[10px]">1-4</kbd> Rate • <kbd class="px-1.5 py-0.5 bg-white border rounded text-[10px]">A</kbd> Speak</span>
+      </div>
+
+      <!-- 3D Flip Flashcard Container -->
+      <div id="card-wrapper" class="w-full max-w-xl h-[380px] sm:h-[420px] perspective-1000 cursor-pointer select-none" onclick="flipCard()">
+        <div id="card-inner" class="card-inner">
+          
+          <!-- FRONT FACE -->
+          <div class="card-face bg-white border border-slate-200/90 shadow-lg p-6 sm:p-8 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span id="card-front-level" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">A1</span>
+              <div class="flex items-center gap-1.5">
+                <span id="card-srs-badge" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold">New</span>
+                <button onclick="event.stopPropagation(); speakCurrentWord();" class="btn-tactile p-2.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 transition" title="Listen (Taiwan Mandarin)">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Main Traditional Chinese Hanzi -->
+            <div class="my-auto text-center flex flex-col items-center justify-center gap-3">
+              <div id="card-front-hanzi" class="font-tc font-bold text-5xl sm:text-6xl text-slate-900 tracking-wide leading-tight">
+                啊
+              </div>
+              <!-- Optional Front Phonetics -->
+              <div id="card-front-phonetics" class="hidden flex flex-col items-center gap-1 mt-1">
+                <div id="card-front-pinyin" class="text-lg sm:text-xl font-medium text-rose-600">ā</div>
+                <div id="card-front-zhuyin" class="font-tc text-base sm:text-lg text-amber-700 bg-amber-50 px-3 py-0.5 rounded-lg">ㄚ</div>
+              </div>
+            </div>
+
+            <div class="text-center text-xs text-slate-400 font-medium">
+              Tap card to reveal answer
+            </div>
+          </div>
+
+          <!-- BACK FACE -->
+          <div class="card-face card-back bg-white border-2 border-rose-200 shadow-lg p-6 sm:p-8 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span id="card-back-level" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold">A1</span>
+              <div class="flex items-center gap-1.5">
+                <button onclick="event.stopPropagation(); openEditCardModal();" class="btn-tactile p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium transition" title="Edit Card">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125"/></svg>
+                </button>
+                <button onclick="event.stopPropagation(); speakCurrentWord();" class="btn-tactile p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition" title="Listen">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Answer Details -->
+            <div class="my-auto text-center flex flex-col items-center justify-center gap-2.5 w-full">
+              <div id="card-back-hanzi" class="font-tc font-bold text-4xl sm:text-5xl text-slate-900">
+                啊
+              </div>
+
+              <!-- Pinyin & Zhuyin Row -->
+              <div class="flex flex-wrap items-center justify-center gap-2 mt-1">
+                <span id="card-back-pinyin" class="text-lg sm:text-xl font-semibold text-rose-600 px-3 py-1 rounded-xl bg-rose-50">
+                  ā
+                </span>
+                <span id="card-back-zhuyin" class="font-tc text-lg sm:text-xl font-medium text-amber-800 px-3 py-1 rounded-xl bg-amber-50 border border-amber-200/60">
+                  ㄚ
+                </span>
+              </div>
+
+              <div class="w-16 h-px bg-slate-200 my-1"></div>
+
+              <!-- English Meaning + Quick Inline Edit -->
+              <div id="card-back-english-wrapper" class="w-full max-w-md">
+                <div id="card-back-english" onclick="event.stopPropagation(); startInlineEnglishEdit();" class="text-xl sm:text-2xl font-semibold text-slate-800 leading-snug cursor-text rounded-xl px-2 py-1 hover:bg-slate-50 transition" title="Tap to edit English meaning">
+                  Ah / Oh
+                </div>
+                <div id="inline-english-editor" class="hidden flex items-center gap-2 mt-1" onclick="event.stopPropagation()">
+                  <input id="inline-english-input" type="text" placeholder="Type English meaning..." class="flex-1 text-sm border border-rose-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500" onkeydown="if(event.key==='Enter') saveInlineEnglishEdit(); if(event.key==='Escape') cancelInlineEnglishEdit();" />
+                  <button onclick="saveInlineEnglishEdit()" class="btn-tactile px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">Save</button>
+                  <button onclick="cancelInlineEnglishEdit()" class="btn-tactile px-2 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold">✕</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="text-center text-xs text-slate-400">
+              Tap English meaning to edit inline • Rate recall below
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Empty / All Caught Up State -->
+      <div id="empty-stage" class="hidden w-full max-w-xl bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm">
+        <div class="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4 text-2xl">
+          🎉
+        </div>
+        <h3 id="empty-title" class="text-xl font-bold text-slate-900">All Due Cards Reviewed!</h3>
+        <p id="empty-desc" class="text-sm text-slate-600 mt-1.5 max-w-md mx-auto">
+          You have finished all scheduled SRS reviews for this level. Switch to Shuffle All to keep practicing, or pick another level.
+        </p>
+        <div class="mt-5 flex flex-wrap justify-center gap-2.5">
+          <button onclick="setStudyMode('practice')" class="btn-tactile px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold">
+            Practice All (Shuffle)
+          </button>
+          <button onclick="openModal('import-modal')" class="btn-tactile px-4 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-sm font-semibold">
+            Import CSV / Excel
+          </button>
+        </div>
+      </div>
+
+      <!-- Action Controls Below Card -->
+      <div id="action-controls" class="w-full max-w-xl mt-4">
+        <!-- Reveal Button -->
+        <button id="reveal-btn" onclick="flipCard()" class="btn-tactile w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-base shadow-md transition">
+          Show Answer
+        </button>
+
+        <!-- SRS Rating Buttons -->
+        <div id="srs-rating-buttons" class="hidden grid grid-cols-4 gap-2 sm:gap-3">
+          <button onclick="rateCard(1)" class="btn-tactile flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 transition">
+            <span class="font-bold text-xs sm:text-sm">Again</span>
+            <span id="interval-1" class="text-[11px] opacity-80 mt-0.5">&lt; 1m</span>
+          </button>
+          <button onclick="rateCard(2)" class="btn-tactile flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 transition">
+            <span class="font-bold text-xs sm:text-sm">Hard</span>
+            <span id="interval-2" class="text-[11px] opacity-80 mt-0.5">12h</span>
+          </button>
+          <button onclick="rateCard(3)" class="btn-tactile flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 transition">
+            <span class="font-bold text-xs sm:text-sm">Good</span>
+            <span id="interval-3" class="text-[11px] opacity-80 mt-0.5">1d</span>
+          </button>
+          <button onclick="rateCard(4)" class="btn-tactile flex flex-col items-center justify-center py-2.5 px-2 rounded-2xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 transition">
+            <span class="font-bold text-xs sm:text-sm">Easy</span>
+            <span id="interval-4" class="text-[11px] opacity-80 mt-0.5">4d</span>
+          </button>
+        </div>
+
+        <!-- Practice Mode Next/Prev Buttons -->
+        <div id="practice-nav-buttons" class="hidden grid grid-cols-2 gap-3">
+          <button onclick="prevPracticeCard()" class="btn-tactile py-3 rounded-2xl bg-white border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition">
+            ← Previous
+          </button>
+          <button onclick="nextPracticeCard()" class="btn-tactile py-3 rounded-2xl bg-rose-600 text-white font-semibold text-sm hover:bg-rose-700 shadow-sm transition">
+            Next Card →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- BROWSE & SEARCH WORD LIST STAGE -->
+    <section id="list-stage" class="hidden flex-1 flex flex-col gap-3">
+      <div class="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm flex flex-col sm:flex-row gap-2.5">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+          <input id="search-input" type="text" oninput="renderWordList()" placeholder="Search Hanzi, Pinyin, Zhuyin, or English..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+        </div>
+        <select id="status-filter" onchange="renderWordList()" class="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-rose-500">
+          <option value="all">All Status</option>
+          <option value="new">New</option>
+          <option value="learning">Learning</option>
+          <option value="mastered">Mastered</option>
+        </select>
+      </div>
+
+      <div id="word-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pb-8">
+        <!-- Dynamically populated vocabulary cards -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: MULTI-FILE CSV & EXCEL IMPORT (SUPPORTS ALL 6 TBCL CSVs)     -->
+  <!-- ===================================================================== -->
+  <div id="import-modal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Import CSV / Excel (Multi-File)</h3>
+          <p class="text-xs text-slate-500">Select all 6 TOCFL/TBCL CSV files at once or an Excel workbook (.xlsx / .xlsm)</p>
+        </div>
+        <button onclick="closeModal('import-modal')" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">✕</button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6 overflow-y-auto flex-1 space-y-5">
+        <!-- Multi-File Dropzone -->
+        <label id="dropzone" class="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-rose-400 bg-slate-50 hover:bg-rose-50/30 rounded-2xl p-6 cursor-pointer transition text-center">
+          <svg class="w-10 h-10 text-rose-500 mb-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m6.75 12l-3-3m0 0l-3 3m3-3v6m-1.5-15H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+          <span class="text-sm font-semibold text-slate-800">Tap to choose multiple CSV files or an Excel workbook</span>
+          <span class="text-xs text-slate-500 mt-1">Auto-maps <code class="bg-slate-200 px-1 rounded">word</code>, <code class="bg-slate-200 px-1 rounded">pinyin</code>, <code class="bg-slate-200 px-1 rounded">zhuyin</code>, <code class="bg-slate-200 px-1 rounded">english</code> & detects A1–C2</span>
+          <input id="excel-file-input" type="file" multiple accept=".csv,.xlsx,.xlsm,.xls" class="hidden" onchange="handleFilesUpload(event)" />
+        </label>
+
+        <!-- Step 2: Loaded Sources & Summary Preview -->
+        <div id="import-preview-area" class="hidden space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-600">1. Detected Levels & Row Counts</span>
+            <span id="import-total-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">0 words ready</span>
+          </div>
+
+          <div id="import-sources-list" class="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200 max-h-40 overflow-y-auto">
+            <!-- Populated dynamically -->
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center gap-3 text-xs text-slate-700 bg-amber-50/70 border border-amber-200/70 rounded-xl p-3">
+            <label class="inline-flex items-center gap-2 cursor-pointer font-medium">
+              <input id="replace-existing" type="checkbox" checked class="rounded text-rose-600 focus:ring-rose-500" />
+              <span>Replace existing deck (keeps custom words you added manually)</span>
+            </label>
+          </div>
+
+          <!-- Sample Parsed Table -->
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">2. Sample Preview (First 8 Parsed Words)</label>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-100 text-slate-600 font-semibold">
+                  <tr>
+                    <th class="p-2">Level</th>
+                    <th class="p-2">Hanzi (word)</th>
+                    <th class="p-2">Pinyin</th>
+                    <th class="p-2">Zhuyin</th>
+                    <th class="p-2">English</th>
+                  </tr>
+                </thead>
+                <tbody id="import-sample-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5">
+        <button onclick="closeModal('import-modal')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-200 transition">Cancel</button>
+        <button id="confirm-import-btn" disabled onclick="executeParsedImport()" class="btn-tactile px-5 py-2 rounded-xl text-sm font-semibold bg-rose-600 disabled:bg-slate-300 text-white shadow-sm transition">
+          Import All Selected Words
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: ADD / EDIT VOCAB                                             -->
+  <!-- ===================================================================== -->
+  <div id="add-vocab-modal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 id="vocab-modal-title" class="text-lg font-bold text-slate-900">Add Vocabulary</h3>
+          <p class="text-xs text-slate-500">Add a new word directly into any level</p>
+        </div>
+        <button onclick="closeModal('add-vocab-modal')" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+
+      <form id="vocab-form" onsubmit="saveVocabForm(event)" class="p-6 space-y-4">
+        <input type="hidden" id="edit-card-id" value="" />
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Level</label>
+          <div class="flex gap-2">
+            <select id="vocab-level-select" onchange="toggleCustomLevelInput()" class="flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:ring-2 focus:ring-rose-500 focus:outline-none">
+              <!-- Populated dynamically -->
+            </select>
+            <input id="vocab-custom-level" type="text" placeholder="New level name..." class="hidden flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Traditional Chinese (Hanzi) *</label>
+          <input id="vocab-hanzi" type="text" required placeholder="e.g. 方便 / 沒關係" class="w-full font-tc text-lg rounded-xl border border-slate-300 px-3.5 py-2.5 focus:ring-2 focus:ring-rose-500 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Pinyin</label>
+            <input id="vocab-pinyin" type="text" placeholder="e.g. fāngbiàn" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Zhuyin ㄅㄆㄇ</label>
+            <input id="vocab-zhuyin" type="text" placeholder="e.g. ㄈㄤ ㄅㄧㄢˋ" class="w-full font-tc rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">English Translation</label>
+          <input id="vocab-english" type="text" placeholder="e.g. Convenient (optional)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none" />
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button type="button" onclick="closeModal('add-vocab-modal')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="btn-tactile px-5 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm">
+            Save Vocabulary
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: BACKUP & EXPORT (EXCEL / JSON)                               -->
+  <!-- ===================================================================== -->
+  <div id="backup-modal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Export & Sync Data</h3>
+        <button onclick="closeModal('backup-modal')" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="p-6 space-y-3">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          All vocabulary (12,890+ words supported via IndexedDB) and per-level SRS progress are saved locally in your browser. Export regularly to sync between devices.
+        </p>
+
+        <button onclick="exportToExcel()" class="btn-tactile w-full flex items-center justify-between p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition text-left">
+          <div>
+            <div class="font-bold text-sm text-slate-900">Export to Excel (.xlsx)</div>
+            <div class="text-xs text-slate-500">Organized by Level sheets (A1–C2)</div>
+          </div>
+          <span class="text-emerald-600 font-bold text-sm">Download →</span>
+        </button>
+
+        <button onclick="exportToJSON()" class="btn-tactile w-full flex items-center justify-between p-4 rounded-2xl border border-slate-200 hover:border-sky-400 hover:bg-sky-50/40 transition text-left">
+          <div>
+            <div class="font-bold text-sm text-slate-900">Full Backup (.json)</div>
+            <div class="text-xs text-slate-500">Saves all words + exact SRS intervals & mastery stats</div>
+          </div>
+          <span class="text-sky-600 font-bold text-sm">Backup →</span>
+        </button>
+
+        <label class="btn-tactile w-full flex items-center justify-between p-4 rounded-2xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 transition cursor-pointer">
+          <div>
+            <div class="font-bold text-sm text-slate-900">Restore JSON Backup</div>
+            <div class="text-xs text-slate-500">Transfer progress between HP, iPad, and Laptop</div>
+          </div>
+          <span class="text-amber-600 font-bold text-sm">Restore ↑</span>
+          <input type="file" accept=".json" class="hidden" onchange="restoreFromJSON(event)" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. INDEXEDDB STORAGE (SUPPORTS 12,890+ TBCL WORDS SMOOTHLY)
+       ========================================================================= */
+    const DB_NAME = 'MandarinSRS_TBCL_DB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'app_data';
+    const STATE_KEY = 'main_state';
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbGet(key) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbSet(key, value) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const req = tx.objectStore(STORE_NAME).put(value, key);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    /* =========================================================================
+       2. STARTER SAMPLE VOCAB FROM TBCL 2026 (A1 -> C2)
+       ========================================================================= */
+    const SAMPLE_CARDS = [
+      { id: 's_a1_1', level: 'A1', hanzi: '啊', pinyin: 'ā / a', zhuyin: 'ㄚ', english: 'Ah / Oh (interjection)', isCustom: false },
+      { id: 's_a1_2', level: 'A1', hanzi: '把', pinyin: 'bǎ', zhuyin: 'ㄅㄚˇ', english: 'Measure word / disposal marker', isCustom: false },
+      { id: 's_a2_1', level: 'A2', hanzi: '安全', pinyin: 'ānquán', zhuyin: 'ㄢ ㄑㄩㄢˊ', english: 'Safe / Safety', isCustom: false },
+      { id: 's_a2_2', level: 'A2', hanzi: '報告', pinyin: 'bàogào', zhuyin: 'ㄅㄠˋ ㄍㄠˋ', english: 'Report / To report', isCustom: false },
+      { id: 's_b1_1', level: 'B1', hanzi: '植物', pinyin: 'zhíwù', zhuyin: 'ㄓˊ ㄨˋ', english: 'Plant / Vegetation', isCustom: false },
+      { id: 's_b1_2', level: 'B1', hanzi: '阿公', pinyin: 'āgōng', zhuyin: 'ㄚ ㄍㄨㄥ', english: 'Grandfather (Taiwan)', isCustom: false },
+      { id: 's_b2_1', level: 'B2', hanzi: '過日子', pinyin: 'guò rìzi', zhuyin: 'ㄍㄨㄛˋ ㄖˋ ㄗ˙', english: 'To live one’s daily life', isCustom: false },
+      { id: 's_b2_2', level: 'B2', hanzi: '可喜', pinyin: 'kěxǐ', zhuyin: 'ㄎㄜˇ ㄒㄧˇ', english: 'Gratifying / Heartening', isCustom: false },
+      { id: 's_c1_1', level: 'C1', hanzi: '愛國', pinyin: 'àiguó', zhuyin: 'ㄞˋ ㄍㄨㄛˊ', english: 'Patriotic / To love one’s country', isCustom: false },
+      { id: 's_c1_2', level: 'C1', hanzi: '曖昧', pinyin: 'àimèi', zhuyin: 'ㄞˋ ㄇㄟˋ', english: 'Ambiguous / Vague', isCustom: false },
+      { id: 's_c2_1', level: 'C2', hanzi: '愛不釋手', pinyin: 'àibùshìshǒu', zhuyin: 'ㄞˋ ㄅㄨˋ ㄕˋ ㄕㄡˇ', english: 'Unable to put down (love it so much)', isCustom: false },
+      { id: 's_c2_2', level: 'C2', hanzi: '哀愁', pinyin: 'āichóu', zhuyin: 'ㄞ ㄔㄡˊ', english: 'Melancholy / Sorrow', isCustom: false }
+    ];
+
+    let appState = {
+      cards: [],
+      srs: {}, // Keyed by cardId -> { reps, interval (days), ease, due (timestamp) }
+      selectedLevel: 'ALL',
+      studyMode: 'srs', // 'srs' | 'practice' | 'list'
+      isSampleData: true,
+      display: {
+        showPinyin: true,
+        showZhuyin: true,
+        showEnglish: true,
+        hintOnFront: false
+      }
+    };
+
+    let currentQueue = [];
+    let currentIndex = 0;
+    let isFlipped = false;
+
+    // Staged parsed words during multi-file import
+    let stagedImportCards = [];
+    let stagedImportSummary = {};
+
+    /* =========================================================================
+       3. INITIALIZATION & PERSISTENCE
+       ========================================================================= */
+    async function initApp() {
+      try {
+        const saved = await dbGet(STATE_KEY);
+        if (saved && Array.isArray(saved.cards) && saved.cards.length > 0) {
+          appState = {
+            ...appState,
+            ...saved,
+            display: { ...appState.display, ...(saved.display || {}) }
+          };
+        } else {
+          appState.cards = [...SAMPLE_CARDS];
+          appState.isSampleData = true;
+          await saveState();
+        }
+      } catch (e) {
+        console.error('IndexedDB load error:', e);
+        appState.cards = [...SAMPLE_CARDS];
+      }
+
+      updateDisplayToggleUI();
+      refreshAllViews();
+      setupDragAndDrop();
+      setupKeyboardShortcuts();
+    }
+
+    let saveTimer = null;
+    function saveState() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        try {
+          await dbSet(STATE_KEY, appState);
+        } catch (e) {
+          console.error('Save failed:', e);
+          showToast('Failed to save locally. Consider downloading a JSON backup.', 'amber');
+        }
+      }, 100);
+    }
+
+    /* =========================================================================
+       4. LEVEL ORDERING & PER-LEVEL STATS ENGINE
+       ========================================================================= */
+    const LEVEL_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+    function getUniqueLevels() {
+      const set = new Set(appState.cards.map(c => c.level).filter(Boolean));
+      return Array.from(set).sort((a, b) => {
+        const idxA = LEVEL_ORDER.indexOf(a.toUpperCase());
+        const idxB = LEVEL_ORDER.indexOf(b.toUpperCase());
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return a.localeCompare(b);
+      });
+    }
+
+    function getCardsForSelectedLevel() {
+      if (appState.selectedLevel === 'ALL') return appState.cards;
+      return appState.cards.filter(c => c.level === appState.selectedLevel);
+    }
+
+    function getCardSRS(cardId) {
+      return appState.srs[cardId] || { reps: 0, interval: 0, ease: 2.5, due: 0 };
+    }
+
+    function getCardStatus(cardId) {
+      const s = appState.srs[cardId];
+      if (!s || s.reps === 0) return 'new';
+      if (s.interval >= 7) return 'mastered';
+      return 'learning';
+    }
+
+    function isCardDue(cardId) {
+      const s = appState.srs[cardId];
+      if (!s) return true;
+      return s.due <= Date.now();
+    }
+
+    function renderLevelTabs() {
+      const container = document.getElementById('level-tabs');
+      const levels = getUniqueLevels();
+
+      if (appState.selectedLevel !== 'ALL' && !levels.includes(appState.selectedLevel)) {
+        appState.selectedLevel = 'ALL';
+      }
+
+      const allDueCount = appState.cards.filter(c => isCardDue(c.id)).length;
+
+      let html = `
+        <button onclick="selectLevel('ALL')" class="btn-tactile shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+          appState.selectedLevel === 'ALL'
+            ? 'bg-slate-900 text-white shadow-sm'
+            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+        }">
+          <span>All Levels</span>
+          <span class="px-1.5 py-0.2 rounded-full text-[10px] ${
+            appState.selectedLevel === 'ALL' ? 'bg-rose-500 text-white' : 'bg-slate-100 text-slate-600'
+          }">${allDueCount}</span>
+        </button>
+      `;
+
+      levels.forEach(lvl => {
+        const lvlCards = appState.cards.filter(c => c.level === lvl);
+        const dueCount = lvlCards.filter(c => isCardDue(c.id)).length;
+        const active = appState.selectedLevel === lvl;
+
+        html += `
+          <button onclick="selectLevel('${escapeAttr(lvl)}')" class="btn-tactile shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+            active
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+          }">
+            <span>${escapeHtml(lvl)}</span>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] ${
+              active ? 'bg-white/25 text-white' : (dueCount > 0 ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-500')
+            }">${dueCount}</span>
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    function selectLevel(lvl) {
+      appState.selectedLevel = lvl;
+      saveState();
+      refreshAllViews();
+    }
+
+    function updateDashboardStats() {
+      const cards = getCardsForSelectedLevel();
+      const total = cards.length;
+      const due = cards.filter(c => isCardDue(c.id)).length;
+      const mastered = cards.filter(c => getCardStatus(c.id) === 'mastered').length;
+      const learning = cards.filter(c => getCardStatus(c.id) === 'learning').length;
+      const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+
+      document.getElementById('current-level-title').textContent =
+        appState.selectedLevel === 'ALL' ? 'All Levels Overview' : `Level: ${appState.selectedLevel}`;
+      document.getElementById('stat-total').textContent = total.toLocaleString();
+      document.getElementById('stat-due').textContent = due.toLocaleString();
+      document.getElementById('stat-learning').textContent = learning.toLocaleString();
+      document.getElementById('stat-mastered').textContent = mastered.toLocaleString();
+      document.getElementById('stat-mastery-pct').textContent = `${pct}%`;
+      document.getElementById('mastery-bar').style.width = `${pct}%`;
+
+      const sampleBadge = document.getElementById('sample-badge');
+      sampleBadge.classList.toggle('hidden', !appState.isSampleData);
+    }
+
+    /* =========================================================================
+       5. STUDY MODES & SPACED REPETITION (SM-2 INSPIRED)
+       ========================================================================= */
+    function setStudyMode(mode) {
+      appState.studyMode = mode;
+
+      ['srs', 'practice', 'list'].forEach(m => {
+        const btn = document.getElementById(`mode-${m}`);
+        btn.className = m === mode
+          ? 'px-3 py-2 rounded-lg bg-white text-slate-900 shadow-sm transition'
+          : 'px-3 py-2 rounded-lg text-slate-600 hover:text-slate-900 transition';
+      });
+
+      const flashcardStage = document.getElementById('flashcard-stage');
+      const listStage = document.getElementById('list-stage');
+      const controlsBar = document.getElementById('study-controls-bar');
+
+      if (mode === 'list') {
+        flashcardStage.classList.add('hidden');
+        controlsBar.classList.add('hidden');
+        listStage.classList.remove('hidden');
+        renderWordList();
+      } else {
+        listStage.classList.add('hidden');
+        controlsBar.classList.remove('hidden');
+        flashcardStage.classList.remove('hidden');
+        buildStudyQueue();
+      }
+    }
+
+    function buildStudyQueue() {
+      const levelCards = getCardsForSelectedLevel();
+      if (appState.studyMode === 'srs') {
+        currentQueue = levelCards.filter(c => isCardDue(c.id));
+        shuffleArray(currentQueue);
+      } else {
+        currentQueue = [...levelCards];
+        shuffleArray(currentQueue);
+      }
+      currentIndex = 0;
+      isFlipped = false;
+      renderCurrentCard();
+    }
+
+    function renderCurrentCard() {
+      const cardWrapper = document.getElementById('card-wrapper');
+      const emptyStage = document.getElementById('empty-stage');
+      const actionControls = document.getElementById('action-controls');
+      const metaBar = document.getElementById('card-meta-bar');
+      const cardInner = document.getElementById('card-inner');
+
+      cancelInlineEnglishEdit();
+      isFlipped = false;
+      cardInner.classList.remove('is-flipped');
+
+      if (currentQueue.length === 0) {
+        cardWrapper.classList.add('hidden');
+        actionControls.classList.add('hidden');
+        metaBar.classList.add('hidden');
+        emptyStage.classList.remove('hidden');
+
+        const totalInLevel = getCardsForSelectedLevel().length;
+        if (totalInLevel === 0) {
+          document.getElementById('empty-title').textContent = 'No Vocabulary in This Level';
+          document.getElementById('empty-desc').textContent = 'Import your CSV/Excel files or tap "+ Add Vocab" to start building your deck.';
+        } else {
+          document.getElementById('empty-title').textContent = 'All Due Cards Reviewed!';
+          document.getElementById('empty-desc').textContent = `Great job! You have completed all due SRS reviews for ${appState.selectedLevel === 'ALL' ? 'all levels' : appState.selectedLevel}.`;
+        }
+        return;
+      }
+
+      emptyStage.classList.add('hidden');
+      cardWrapper.classList.remove('hidden');
+      actionControls.classList.remove('hidden');
+      metaBar.classList.remove('hidden');
+
+      if (currentIndex >= currentQueue.length) currentIndex = 0;
+      const card = currentQueue[currentIndex];
+      const status = getCardStatus(card.id);
+
+      document.getElementById('queue-counter').textContent =
+        appState.studyMode === 'srs'
+          ? `Due Remaining: ${currentQueue.length.toLocaleString()}`
+          : `Card ${(currentIndex + 1).toLocaleString()} of ${currentQueue.length.toLocaleString()}`;
+
+      document.getElementById('card-front-level').textContent = card.level;
+      document.getElementById('card-front-hanzi').textContent = card.hanzi;
+
+      const srsBadge = document.getElementById('card-srs-badge');
+      if (status === 'new') {
+        srsBadge.textContent = 'New';
+        srsBadge.className = 'px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold';
+      } else if (status === 'learning') {
+        srsBadge.textContent = 'Learning';
+        srsBadge.className = 'px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-semibold';
+      } else {
+        srsBadge.textContent = 'Mastered';
+        srsBadge.className = 'px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold';
+      }
+
+      // Front phonetics
+      const frontPhonetics = document.getElementById('card-front-phonetics');
+      const frontPinyin = document.getElementById('card-front-pinyin');
+      const frontZhuyin = document.getElementById('card-front-zhuyin');
+
+      frontPinyin.textContent = card.pinyin || '';
+      frontZhuyin.textContent = card.zhuyin || '';
+
+      const showFrontPinyin = appState.display.hintOnFront && appState.display.showPinyin && card.pinyin;
+      const showFrontZhuyin = appState.display.hintOnFront && appState.display.showZhuyin && card.zhuyin;
+
+      frontPinyin.classList.toggle('hidden', !showFrontPinyin);
+      frontZhuyin.classList.toggle('hidden', !showFrontZhuyin);
+      frontPhonetics.classList.toggle('hidden', !(showFrontPinyin || showFrontZhuyin));
+
+      // Back face
+      document.getElementById('card-back-level').textContent = card.level;
+      document.getElementById('card-back-hanzi').textContent = card.hanzi;
+
+      const backPinyin = document.getElementById('card-back-pinyin');
+      const backZhuyin = document.getElementById('card-back-zhuyin');
+      const backEnglish = document.getElementById('card-back-english');
+
+      backPinyin.textContent = card.pinyin || '—';
+      backZhuyin.textContent = card.zhuyin || '—';
+
+      if (card.english && card.english.trim()) {
+        backEnglish.textContent = card.english;
+        backEnglish.classList.remove('text-slate-400', 'italic', 'text-base');
+        backEnglish.classList.add('text-slate-800', 'text-xl', 'sm:text-2xl');
+      } else {
+        backEnglish.textContent = 'No English meaning yet — tap to add';
+        backEnglish.classList.remove('text-slate-800', 'text-xl', 'sm:text-2xl');
+        backEnglish.classList.add('text-slate-400', 'italic', 'text-base');
+      }
+
+      backPinyin.classList.toggle('hidden', !appState.display.showPinyin || !card.pinyin);
+      backZhuyin.classList.toggle('hidden', !appState.display.showZhuyin || !card.zhuyin);
+      backEnglish.classList.toggle('hidden', !appState.display.showEnglish);
+
+      updateSRSIntervalHints(card.id);
+
+      document.getElementById('reveal-btn').classList.remove('hidden');
+      document.getElementById('srs-rating-buttons').classList.add('hidden');
+      document.getElementById('practice-nav-buttons').classList.add('hidden');
+    }
+
+    function flipCard() {
+      if (currentQueue.length === 0) return;
+      isFlipped = !isFlipped;
+      document.getElementById('card-inner').classList.toggle('is-flipped', isFlipped);
+
+      if (isFlipped) {
+        document.getElementById('reveal-btn').classList.add('hidden');
+        if (appState.studyMode === 'srs') {
+          document.getElementById('srs-rating-buttons').classList.remove('hidden');
+        } else {
+          document.getElementById('practice-nav-buttons').classList.remove('hidden');
+        }
+      } else {
+        cancelInlineEnglishEdit();
+        document.getElementById('reveal-btn').classList.remove('hidden');
+        document.getElementById('srs-rating-buttons').classList.add('hidden');
+        document.getElementById('practice-nav-buttons').classList.add('hidden');
+      }
+    }
+
+    /* Inline English Editing on Back of Flashcard */
+    function startInlineEnglishEdit() {
+      if (currentQueue.length === 0) return;
+      const card = currentQueue[currentIndex];
+      document.getElementById('card-back-english').classList.add('hidden');
+      const editor = document.getElementById('inline-english-editor');
+      const input = document.getElementById('inline-english-input');
+      input.value = card.english || '';
+      editor.classList.remove('hidden');
+      input.focus();
+    }
+
+    function cancelInlineEnglishEdit() {
+      document.getElementById('inline-english-editor').classList.add('hidden');
+      if (appState.display.showEnglish) {
+        document.getElementById('card-back-english').classList.remove('hidden');
+      }
+    }
+
+    function saveInlineEnglishEdit() {
+      if (currentQueue.length === 0) return;
+      const newVal = document.getElementById('inline-english-input').value.trim();
+      const card = currentQueue[currentIndex];
+      card.english = newVal;
+      const idx = appState.cards.findIndex(c => c.id === card.id);
+      if (idx !== -1) appState.cards[idx].english = newVal;
+      saveState();
+
+      const backEnglish = document.getElementById('card-back-english');
+      if (newVal) {
+        backEnglish.textContent = newVal;
+        backEnglish.classList.remove('text-slate-400', 'italic', 'text-base');
+        backEnglish.classList.add('text-slate-800', 'text-xl', 'sm:text-2xl');
+      } else {
+        backEnglish.textContent = 'No English meaning yet — tap to add';
+        backEnglish.classList.remove('text-slate-800', 'text-xl', 'sm:text-2xl');
+        backEnglish.classList.add('text-slate-400', 'italic', 'text-base');
+      }
+      cancelInlineEnglishEdit();
+      showToast('English meaning updated!', 'emerald');
+    }
+
+    function computeNextSRS(srsData, quality) {
+      let { reps, interval, ease } = srsData;
+      const now = Date.now();
+      const MINUTE = 60 * 1000;
+      const DAY = 24 * 60 * MINUTE;
+
+      if (quality === 1) {
+        reps = 0;
+        interval = 0;
+        ease = Math.max(1.3, ease - 0.2);
+        return { reps, interval, ease, due: now + 1 * MINUTE, label: '< 1m' };
+      }
+
+      if (reps === 0) {
+        if (quality === 2) interval = 0.5;
+        else if (quality === 3) interval = 1;
+        else interval = 4;
+      } else if (reps === 1) {
+        if (quality === 2) interval = 1;
+        else if (quality === 3) interval = 3;
+        else interval = 6;
+      } else {
+        if (quality === 2) {
+          interval = Math.max(1, Math.round(interval * 1.2));
+          ease = Math.max(1.3, ease - 0.15);
+        } else if (quality === 3) {
+          interval = Math.round(interval * ease);
+        } else {
+          interval = Math.round(interval * ease * 1.3) + 1;
+          ease += 0.15;
+        }
+      }
+
+      reps += 1;
+      const label = interval < 1 ? `${Math.round(interval * 24)}h` : `${interval}d`;
+      return { reps, interval, ease, due: now + interval * DAY, label };
+    }
+
+    function updateSRSIntervalHints(cardId) {
+      const current = getCardSRS(cardId);
+      [1, 2, 3, 4].forEach(q => {
+        document.getElementById(`interval-${q}`).textContent = computeNextSRS(current, q).label;
+      });
+    }
+
+    function rateCard(quality) {
+      if (currentQueue.length === 0) return;
+      const card = currentQueue[currentIndex];
+      const updated = computeNextSRS(getCardSRS(card.id), quality);
+
+      appState.srs[card.id] = {
+        reps: updated.reps,
+        interval: updated.interval,
+        ease: updated.ease,
+        due: updated.due
+      };
+      saveState();
+
+      const reviewedCard = currentQueue.splice(currentIndex, 1)[0];
+      if (quality === 1) currentQueue.push(reviewedCard);
+
+      renderLevelTabs();
+      updateDashboardStats();
+      renderCurrentCard();
+    }
+
+    function nextPracticeCard() {
+      if (currentQueue.length === 0) return;
+      currentIndex = (currentIndex + 1) % currentQueue.length;
+      renderCurrentCard();
+    }
+
+    function prevPracticeCard() {
+      if (currentQueue.length === 0) return;
+      currentIndex = (currentIndex - 1 + currentQueue.length) % currentQueue.length;
+      renderCurrentCard();
+    }
+
+    /* =========================================================================
+       6. DISPLAY TOGGLES & TAIWAN MANDARIN AUDIO
+       ========================================================================= */
+    function toggleDisplayOption(key) {
+      appState.display[key] = !appState.display[key];
+      saveState();
+      updateDisplayToggleUI();
+      if (appState.studyMode !== 'list') {
+        const card = currentQueue[currentIndex];
+        if (!card) return;
+
+        const showFrontPinyin = appState.display.hintOnFront && appState.display.showPinyin && card.pinyin;
+        const showFrontZhuyin = appState.display.hintOnFront && appState.display.showZhuyin && card.zhuyin;
+        document.getElementById('card-front-pinyin').classList.toggle('hidden', !showFrontPinyin);
+        document.getElementById('card-front-zhuyin').classList.toggle('hidden', !showFrontZhuyin);
+        document.getElementById('card-front-phonetics').classList.toggle('hidden', !(showFrontPinyin || showFrontZhuyin));
+
+        document.getElementById('card-back-pinyin').classList.toggle('hidden', !appState.display.showPinyin || !card.pinyin);
+        document.getElementById('card-back-zhuyin').classList.toggle('hidden', !appState.display.showZhuyin || !card.zhuyin);
+        document.getElementById('card-back-english').classList.toggle('hidden', !appState.display.showEnglish);
+      }
+    }
+
+    function updateDisplayToggleUI() {
+      const map = [
+        { id: 'toggle-pinyin', key: 'showPinyin' },
+        { id: 'toggle-zhuyin', key: 'showZhuyin' },
+        { id: 'toggle-english', key: 'showEnglish' },
+        { id: 'toggle-front-hint', key: 'hintOnFront' }
+      ];
+
+      map.forEach(({ id, key }) => {
+        const btn = document.getElementById(id);
+        const dot = btn.querySelector('span');
+        const active = appState.display[key];
+        btn.className = active
+          ? 'btn-tactile px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-200 bg-rose-50 text-rose-700 transition flex items-center gap-1.5'
+          : 'btn-tactile px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-500 transition flex items-center gap-1.5';
+        dot.className = active ? 'w-2 h-2 rounded-full bg-rose-500' : 'w-2 h-2 rounded-full bg-slate-300';
+      });
+    }
+
+    function speakText(text) {
+      if (!('speechSynthesis' in window)) {
+        showToast('Speech synthesis is not supported on this browser.', 'amber');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'zh-TW';
+      utterance.rate = 0.9;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function speakCurrentWord() {
+      if (currentQueue.length === 0) return;
+      speakText(currentQueue[currentIndex].hanzi);
+    }
+
+    /* =========================================================================
+       7. BROWSE & SEARCH WORD LIST
+       ========================================================================= */
+    function renderWordList() {
+      const container = document.getElementById('word-list-container');
+      const query = document.getElementById('search-input').value.trim().toLowerCase();
+      const statusFilter = document.getElementById('status-filter').value;
+
+      let cards = getCardsForSelectedLevel();
+      if (statusFilter !== 'all') cards = cards.filter(c => getCardStatus(c.id) === statusFilter);
+      if (query) {
+        cards = cards.filter(c =>
+          (c.hanzi && c.hanzi.toLowerCase().includes(query)) ||
+          (c.pinyin && c.pinyin.toLowerCase().includes(query)) ||
+          (c.zhuyin && c.zhuyin.toLowerCase().includes(query)) ||
+          (c.english && c.english.toLowerCase().includes(query))
+        );
+      }
+
+      if (cards.length === 0) {
+        container.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">No matching vocabulary words found.</div>`;
+        return;
+      }
+
+      const visibleCards = cards.slice(0, 200);
+      container.innerHTML = visibleCards.map(c => {
+        const status = getCardStatus(c.id);
+        const statusColor = status === 'mastered'
+          ? 'bg-emerald-50 text-emerald-700'
+          : (status === 'learning' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600');
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-sm flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-tc font-bold text-xl text-slate-900">${escapeHtml(c.hanzi)}</span>
+                ${c.pinyin ? `<span class="text-xs font-semibold text-rose-600">${escapeHtml(c.pinyin)}</span>` : ''}
+                ${c.zhuyin ? `<span class="font-tc text-xs text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">${escapeHtml(c.zhuyin)}</span>` : ''}
+              </div>
+              <p class="text-sm ${c.english ? 'text-slate-700' : 'text-slate-400 italic'} mt-1 truncate">${escapeHtml(c.english || 'No English meaning yet')}</p>
+              <div class="flex items-center gap-1.5 mt-1.5">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(c.level)}</span>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded capitalize ${statusColor}">${status}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="speakText('${escapeAttr(c.hanzi)}')" class="p-2 rounded-xl hover:bg-rose-50 text-slate-500 hover:text-rose-600" title="Listen">🔊</button>
+              <button onclick="openEditCardById('${escapeAttr(c.id)}')" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500 hover:text-slate-800" title="Edit">✏️</button>
+              <button onclick="deleteCardById('${escapeAttr(c.id)}')" class="p-2 rounded-xl hover:bg-rose-50 text-slate-400 hover:text-rose-600" title="Delete">🗑️</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =========================================================================
+       8. MULTI-FILE CSV & EXCEL PARSER (AUTO-DETECTS TOCFL/TBCL A1-C2)
+       ========================================================================= */
+    function detectLevelFromMeta(fileNameOrSheet, tbclLevelVal) {
+      const s = String(fileNameOrSheet || '').toLowerCase();
+      if (/\ba1\b/.test(s) || s.includes('level-2') || s.includes('level 2')) return 'A1';
+      if (/\ba2\b/.test(s) || s.includes('level-3') || s.includes('level 3')) return 'A2';
+      if (/\bb1\b/.test(s) || s.includes('level-4') || s.includes('level 4')) return 'B1';
+      if (/\bb2\b/.test(s) || s.includes('level-5') || s.includes('level 5')) return 'B2';
+      if (/\bc1\b/.test(s) || s.includes('level-6') || s.includes('level 6')) return 'C1';
+      if (/\bc2\b/.test(s) || s.includes('level-7') || s.includes('level 7')) return 'C2';
+
+      const tb = String(tbclLevelVal || '').trim();
+      if (tb === '2') return 'A1';
+      if (tb === '3') return 'A2';
+      if (tb === '4') return 'B1';
+      if (tb === '5') return 'B2';
+      if (tb === '6') return 'C1';
+      if (tb === '7') return 'C2';
+
+      return String(fileNameOrSheet || 'A1').replace(/\.(csv|xlsx|xlsm|xls)$/i, '').trim() || 'A1';
+    }
+
+    function setupDragAndDrop() {
+      const dz = document.getElementById('dropzone');
+      ['dragenter', 'dragover'].forEach(evt => {
+        dz.addEventListener(evt, e => {
+          e.preventDefault();
+          dz.classList.add('border-rose-500', 'bg-rose-50/50');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dz.addEventListener(evt, e => {
+          e.preventDefault();
+          dz.classList.remove('border-rose-500', 'bg-rose-50/50');
+        });
+      });
+      dz.addEventListener('drop', e => {
+        if (e.dataTransfer.files.length) processMultipleFiles(Array.from(e.dataTransfer.files));
+      });
+    }
+
+    function handleFilesUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length) processMultipleFiles(files);
+    }
+
+    async function processMultipleFiles(files) {
+      if (typeof XLSX === 'undefined') {
+        showToast('Parser library is still loading. Please try again in a second.', 'amber');
+        return;
+      }
+
+      stagedImportCards = [];
+      stagedImportSummary = {};
+
+      for (const file of files) {
+        try {
+          const isCSV = file.name.toLowerCase().endsWith('.csv');
+          let wb;
+          if (isCSV) {
+            const text = await file.text();
+            wb = XLSX.read(text, { type: 'string' });
+          } else {
+            const buf = await file.arrayBuffer();
+            wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+          }
+
+          for (const sheetName of wb.SheetNames) {
+            const ws = wb.Sheets[sheetName];
+            const lowerSheet = sheetName.toLowerCase();
+            if (!isCSV && ['try', 'test', 'quiz', 'cover', 'info'].some(k => lowerSheet.includes(k))) {
+              continue;
+            }
+
+            const jsonRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            if (jsonRows.length === 0) continue;
+
+            jsonRows.forEach((row, idx) => {
+              // Build case-insensitive lookup map for headers
+              const keys = {};
+              Object.keys(row).forEach(k => {
+                keys[k.toLowerCase().trim()] = row[k];
+              });
+
+              const hanzi = String(
+                keys['word'] || keys['traditional'] || keys['hanzi'] || keys['mandarin'] || keys['詞'] || keys['字'] || ''
+              ).trim();
+
+              if (!hanzi) return;
+
+              const pinyin = String(keys['pinyin'] || keys['拼音'] || '').trim();
+              const zhuyin = String(keys['zhuyin'] || keys['bopomofo'] || keys['注音'] || '').trim();
+              const english = String(
+                keys['english'] || keys['meaning'] || keys['translation'] || keys['def'] || keys['arti'] || ''
+              ).trim();
+
+              const level = detectLevelFromMeta(isCSV ? file.name : sheetName, keys['tbcl_level']);
+
+              stagedImportCards.push({
+                id: `imp_${level}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+                level,
+                hanzi,
+                pinyin,
+                zhuyin,
+                english,
+                isCustom: false
+              });
+
+              stagedImportSummary[level] = (stagedImportSummary[level] || 0) + 1;
+            });
+          }
+        } catch (err) {
+          console.error('Error parsing', file.name, err);
+          showToast(`Could not parse "${file.name}".`, 'rose');
+        }
+      }
+
+      if (stagedImportCards.length === 0) {
+        showToast('No vocabulary rows found in the selected file(s).', 'rose');
+        return;
+      }
+
+      renderStagedImportPreview();
+      showToast(`Parsed ${stagedImportCards.length.toLocaleString()} words!`, 'emerald');
+    }
+
+    function renderStagedImportPreview() {
+      document.getElementById('import-preview-area').classList.remove('hidden');
+      document.getElementById('confirm-import-btn').disabled = false;
+      document.getElementById('import-total-badge').textContent = `${stagedImportCards.length.toLocaleString()} words ready`;
+
+      const listDiv = document.getElementById('import-sources-list');
+      const levels = Object.keys(stagedImportSummary).sort((a, b) => LEVEL_ORDER.indexOf(a) - LEVEL_ORDER.indexOf(b));
+      listDiv.innerHTML = levels.map(lvl => `
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800">
+          <span class="text-rose-600 font-bold">${escapeHtml(lvl)}</span>
+          <span class="text-slate-500">${stagedImportSummary[lvl].toLocaleString()} words</span>
+        </span>
+      `).join('');
+
+      const tbody = document.getElementById('import-sample-tbody');
+      tbody.innerHTML = stagedImportCards.slice(0, 8).map(c => `
+        <tr>
+          <td class="p-2 font-bold text-rose-600">${escapeHtml(c.level)}</td>
+          <td class="p-2 font-tc font-bold text-slate-900">${escapeHtml(c.hanzi)}</td>
+          <td class="p-2 text-rose-600">${escapeHtml(c.pinyin || '—')}</td>
+          <td class="p-2 font-tc text-amber-700">${escapeHtml(c.zhuyin || '—')}</td>
+          <td class="p-2 ${c.english ? 'text-slate-700' : 'text-slate-400 italic'}">${escapeHtml(c.english || '(blank — editable)')}</td>
+        </tr>
+      `).join('');
+    }
+
+    function executeParsedImport() {
+      if (stagedImportCards.length === 0) return;
+      const replaceExisting = document.getElementById('replace-existing').checked;
+
+      if (replaceExisting) {
+        const customWords = appState.cards.filter(c => c.isCustom);
+        appState.cards = [...stagedImportCards, ...customWords];
+      } else {
+        appState.cards = [...appState.cards, ...stagedImportCards];
+      }
+
+      appState.isSampleData = false;
+      saveState();
+      closeModal('import-modal');
+      refreshAllViews();
+      showToast(`Imported ${stagedImportCards.length.toLocaleString()} words into your library!`, 'emerald');
+    }
+
+    /* =========================================================================
+       9. ADD / EDIT / DELETE VOCABULARY
+       ========================================================================= */
+    function populateLevelDropdown(selectedValue = 'A1') {
+      const select = document.getElementById('vocab-level-select');
+      const existing = getUniqueLevels();
+      const base = [...new Set([...LEVEL_ORDER, ...existing])];
+
+      let html = base.map(l => `<option value="${escapeAttr(l)}" ${l === selectedValue ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('');
+      html += `<option value="__NEW__">+ Create New Level...</option>`;
+      select.innerHTML = html;
+      document.getElementById('vocab-custom-level').classList.add('hidden');
+    }
+
+    function toggleCustomLevelInput() {
+      const sel = document.getElementById('vocab-level-select');
+      const input = document.getElementById('vocab-custom-level');
+      if (sel.value === '__NEW__') {
+        input.classList.remove('hidden');
+        input.focus();
+      } else {
+        input.classList.add('hidden');
+      }
+    }
+
+    function openEditCardModal() {
+      if (currentQueue.length === 0) return;
+      openEditCardById(currentQueue[currentIndex].id);
+    }
+
+    function openEditCardById(cardId) {
+      const card = appState.cards.find(c => c.id === cardId);
+      if (!card) return;
+
+      document.getElementById('vocab-modal-title').textContent = 'Edit Vocabulary';
+      document.getElementById('edit-card-id').value = card.id;
+      populateLevelDropdown(card.level);
+      document.getElementById('vocab-hanzi').value = card.hanzi;
+      document.getElementById('vocab-pinyin').value = card.pinyin || '';
+      document.getElementById('vocab-zhuyin').value = card.zhuyin || '';
+      document.getElementById('vocab-english').value = card.english || '';
+
+      openModal('add-vocab-modal', false);
+    }
+
+    function saveVocabForm(e) {
+      e.preventDefault();
+      const editId = document.getElementById('edit-card-id').value;
+      const selLevel = document.getElementById('vocab-level-select').value;
+      const customLevel = document.getElementById('vocab-custom-level').value.trim();
+      const level = selLevel === '__NEW__' ? (customLevel || 'A1') : selLevel;
+
+      const hanzi = document.getElementById('vocab-hanzi').value.trim();
+      const pinyin = document.getElementById('vocab-pinyin').value.trim();
+      const zhuyin = document.getElementById('vocab-zhuyin').value.trim();
+      const english = document.getElementById('vocab-english').value.trim();
+
+      if (!hanzi) return;
+
+      if (editId) {
+        const idx = appState.cards.findIndex(c => c.id === editId);
+        if (idx !== -1) {
+          appState.cards[idx] = { ...appState.cards[idx], level, hanzi, pinyin, zhuyin, english };
+          showToast('Vocabulary updated!', 'emerald');
+        }
+      } else {
+        const newCard = {
+          id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          level,
+          hanzi,
+          pinyin,
+          zhuyin,
+          english,
+          isCustom: true
+        };
+        appState.cards.unshift(newCard);
+        showToast(`Added "${hanzi}" to ${level}!`, 'emerald');
+      }
+
+      saveState();
+      closeModal('add-vocab-modal');
+      refreshAllViews();
+    }
+
+    function deleteCardById(cardId) {
+      appState.cards = appState.cards.filter(c => c.id !== cardId);
+      delete appState.srs[cardId];
+      saveState();
+      refreshAllViews();
+      showToast('Card removed.', 'slate');
+    }
+
+    /* =========================================================================
+       10. EXPORT TO EXCEL & JSON BACKUP
+       ========================================================================= */
+    function exportToExcel() {
+      if (typeof XLSX === 'undefined') return;
+      const wb = XLSX.utils.book_new();
+      const levels = getUniqueLevels();
+
+      levels.forEach(lvl => {
+        const rows = appState.cards
+          .filter(c => c.level === lvl)
+          .map(c => ({
+            Traditional: c.hanzi,
+            Pinyin: c.pinyin || '',
+            Zhuyin: c.zhuyin || '',
+            English: c.english || '',
+            Mastery_Status: getCardStatus(c.id)
+          }));
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const safeName = lvl.replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || 'Vocab';
+        XLSX.utils.book_append_sheet(wb, ws, safeName);
+      });
+
+      XLSX.writeFile(wb, `Mandarin_Vocab_Export_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showToast('Excel file exported!', 'emerald');
+    }
+
+    function exportToJSON() {
+      const blob = new Blob([JSON.stringify(appState)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Mandarin_SRS_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Full JSON backup downloaded!', 'emerald');
+    }
+
+    function restoreFromJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed.cards)) throw new Error('Invalid backup format');
+          appState = { ...appState, ...parsed };
+          saveState();
+          closeModal('backup-modal');
+          refreshAllViews();
+          showToast(`Restored ${appState.cards.length.toLocaleString()} cards & SRS progress!`, 'emerald');
+        } catch (err) {
+          showToast('Invalid JSON backup file.', 'rose');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /* =========================================================================
+       11. UI HELPERS, MODALS, TOASTS & KEYBOARD SHORTCUTS
+       ========================================================================= */
+    function refreshAllViews() {
+      renderLevelTabs();
+      updateDashboardStats();
+      if (appState.studyMode === 'list') renderWordList();
+      else buildStudyQueue();
+    }
+
+    function openModal(id, resetForm = true) {
+      if (id === 'add-vocab-modal' && resetForm) {
+        document.getElementById('vocab-modal-title').textContent = 'Add Vocabulary';
+        document.getElementById('edit-card-id').value = '';
+        document.getElementById('vocab-form').reset();
+        const defaultLvl = appState.selectedLevel !== 'ALL' ? appState.selectedLevel : 'A1';
+        populateLevelDropdown(defaultLvl);
+      }
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function showToast(message, color = 'slate') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colorClasses = {
+        emerald: 'bg-emerald-900 text-white border-emerald-700',
+        rose: 'bg-rose-900 text-white border-rose-700',
+        amber: 'bg-amber-900 text-white border-amber-700',
+        slate: 'bg-slate-900 text-white border-slate-700'
+      };
+      el.className = `px-4 py-3 rounded-2xl border shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 ${colorClasses[color] || colorClasses.slate}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function setupKeyboardShortcuts() {
+      document.addEventListener('keydown', e => {
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+        const anyModalOpen = ['import-modal', 'add-vocab-modal', 'backup-modal'].some(
+          id => !document.getElementById(id).classList.contains('hidden')
+        );
+        if (anyModalOpen || appState.studyMode === 'list') return;
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          flipCard();
+        } else if (e.key.toLowerCase() === 'a') {
+          speakCurrentWord();
+        } else if (isFlipped && appState.studyMode === 'srs' && ['1', '2', '3', '4'].includes(e.key)) {
+          rateCard(parseInt(e.key, 10));
+        } else if (appState.studyMode === 'practice' && e.key === 'ArrowRight') {
+          nextPracticeCard();
+        } else if (appState.studyMode === 'practice' && e.key === 'ArrowLeft') {
+          prevPracticeCard();
+        }
+      });
+    }
+
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    window.onload = initApp;
+  </script>
+</body>
+</html>```
