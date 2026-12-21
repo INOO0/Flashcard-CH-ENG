@@ -1188,7 +1188,11 @@
     /* =========================================================================
        8. MULTI-FILE CSV & EXCEL PARSER (AUTO-DETECTS TOCFL/TBCL A1-C2)
        ========================================================================= */
-    function detectLevelFromMeta(fileNameOrSheet, tbclLevelVal) {
+    function detectLevelFromMeta(fileNameOrSheet, tbclLevelVal, levelColVal) {
+      // 1) An explicit "level" column (A1-C2) always wins
+      const explicit = String(levelColVal || '').trim().toUpperCase();
+      if (/^[ABC][12]$/.test(explicit)) return explicit;
+
       const s = String(fileNameOrSheet || '').toLowerCase();
       if (/\ba1\b/.test(s) || s.includes('level-2') || s.includes('level 2')) return 'A1';
       if (/\ba2\b/.test(s) || s.includes('level-3') || s.includes('level 3')) return 'A2';
@@ -1197,7 +1201,7 @@
       if (/\bc1\b/.test(s) || s.includes('level-6') || s.includes('level 6')) return 'C1';
       if (/\bc2\b/.test(s) || s.includes('level-7') || s.includes('level 7')) return 'C2';
 
-      const tb = String(tbclLevelVal || '').trim();
+      const tb = String(tbclLevelVal || '').replace(/[^0-9]/g, '').trim(); // '4*' -> '4'
       if (tb === '2') return 'A1';
       if (tb === '3') return 'A2';
       if (tb === '4') return 'B1';
@@ -1282,7 +1286,7 @@
                 keys['english'] || keys['meaning'] || keys['translation'] || keys['def'] || keys['arti'] || ''
               ).trim();
 
-              const level = detectLevelFromMeta(isCSV ? file.name : sheetName, keys['tbcl_level']);
+              const level = detectLevelFromMeta(isCSV ? file.name : sheetName, keys['tbcl_level'], keys['level']);
 
               stagedImportCards.push({
                 id: `imp_${level}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
